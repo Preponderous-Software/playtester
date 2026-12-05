@@ -52,7 +52,7 @@ def main(args: List[str]) -> int:
             print(__doc__.strip())
             return 2
         opts[key] = rest.pop(0)
-    profile = profiles.load(opts["--profile"] or "")
+    profile = profiles.load(opts["--profile"] or "", game_dir=os.path.abspath(os.path.expanduser(opts["--game-dir"])))
     script = profile.get("smoke")
     if not script:
         print("smoke: the %s profile has no smoke script" % profile["name"], file=sys.stderr)

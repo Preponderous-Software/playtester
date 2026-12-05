@@ -68,7 +68,7 @@ def main(argv: List[str]) -> int:
     if not args:
         print(__doc__.strip())
         return 2
-    profile = profiles.load(opts["--profile"] or "")
+    profile = profiles.load(opts["--profile"] or "", game_dir=os.path.abspath(os.path.expanduser(opts["--game-dir"])))
     n = int(args[0])
     settle = float(args[1]) if len(args) > 1 else 30.0
     window = float(args[2]) if len(args) > 2 else 20.0

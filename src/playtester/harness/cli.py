@@ -57,6 +57,9 @@ Run commands
   profiles                  list the bundled game profiles
   validate-profile PATH     check a profile file
 
+With no --profile, start, smoke and measure use the game's own tests/playtest/profile.json
+(or the only *.json there, then .playtest/), so a game can keep its profile in its repo.
+
 Environment: PT_SESSION, PT_ROOT (default $TMPDIR/playtester), PT_PROFILE,
 PT_GAME_DIR, PT_WIDTH/PT_HEIGHT, PT_LP_THREADS (llvmpipe threads, default 2),
 PT_GAME_ARGS (extra game arguments for every start), PT_CLOCK/PT_STEP (pt start
@@ -155,7 +158,7 @@ def run_session_command(session: Session, cmd: str, args: List[str]) -> int:
     """One harness command against ``session``; returns the exit status."""
     if cmd == "start":
         opts = parse_start(args)
-        profile = profiles.load(opts["profile"] or "")
+        profile = profiles.load(opts["profile"] or "", game_dir=opts["game_dir"])
         info = session.start(profile, opts["game_dir"], opts["seed"], opts["extra"], use_probe=opts["probe"],
                              width=opts["width"], height=opts["height"], clock=opts["clock"],
                              step=float(opts["step"]) if opts["step"] else None, attach=opts["attach"],

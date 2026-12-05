@@ -47,7 +47,9 @@ To run a coordinated playtest with many agents, install the coordinator skill in
 pt install-skill ~/beyond-nations --profile beyond-nations
 ```
 
-To playtest your own game, write a profile for it: see [Adding a game](docs/PROFILES.md#adding-a-game).
+To playtest your own game, write a profile for it: see [Adding a game](docs/PROFILES.md#adding-a-game). The profile can live in the game's own repository (`tests/playtest/profile.json`), where `pt` finds it with no `--profile`, and `pt smoke` (scripted inputs, screenshots and an expected event, no AI) can run in the game's CI: see [Keeping the profile in the game's repository](docs/PROFILES.md#keeping-the-profile-in-the-games-repository) and [A deterministic smoke check in the game's CI](docs/PROFILES.md#a-deterministic-smoke-check-in-the-games-ci).
+
+One install serves every game: clone playtester once, `pip install -e .` into a virtual environment, and point it at each game with `--game-dir`. Keep game-specific scripts in the game's repository, not in a scratch directory or a per-game copy of playtester.
 
 | Document | |
 | --- | --- |
