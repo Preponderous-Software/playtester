@@ -146,6 +146,55 @@ class ProfileFileTest(unittest.TestCase):
         self.assertEqual(profiles.agent_notes({"agent_notes": "", "_source": "/nowhere/tiny.json"}), "")
 
 
+class GameRepoProfileTest(unittest.TestCase):
+    """A game can keep its profile in its own repository (tests/playtest/)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.game = self.tmp.name
+        with open(os.path.join(profiles.PROFILE_DIR, "demo.json"), encoding="utf-8") as f:
+            self.demo = json.load(f)
+        self.demo.pop("agent_notes", None)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, rel, data):
+        path = os.path.join(self.game, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        return path
+
+    def test_no_profile_name_uses_the_one_in_the_game_repo(self):
+        path = self.write("tests/playtest/mygame.json", dict(self.demo, name="mygame"))
+        p = profiles.load("", game_dir=self.game)
+        self.assertEqual(p["name"], "mygame")
+        self.assertEqual(p["_source"], os.path.abspath(path))
+
+    def test_profile_json_wins_when_there_are_several(self):
+        self.write("tests/playtest/other.json", dict(self.demo, name="other"))
+        self.write("tests/playtest/profile.json", dict(self.demo, name="chosen"))
+        self.assertEqual(profiles.load("", game_dir=self.game)["name"], "chosen")
+
+    def test_several_without_profile_json_is_an_error_naming_them(self):
+        self.write("tests/playtest/a.json", dict(self.demo, name="a"))
+        self.write("tests/playtest/b.json", dict(self.demo, name="b"))
+        with self.assertRaises(profiles.ProfileError) as e:
+            profiles.load("", game_dir=self.game)
+        self.assertIn("a.json, b.json", str(e.exception))
+
+    def test_dot_playtest_is_the_fallback_and_a_name_still_wins(self):
+        self.write(".playtest/hidden.json", dict(self.demo, name="hidden"))
+        self.assertEqual(profiles.load("", game_dir=self.game)["name"], "hidden")
+        self.assertEqual(profiles.load("demo", game_dir=self.game)["name"], self.demo["name"])
+
+    def test_nothing_in_the_game_repo_keeps_the_old_error(self):
+        with self.assertRaises(profiles.ProfileError) as e:
+            profiles.load("", game_dir=self.game)
+        self.assertIn("tests/playtest", str(e.exception))
+
+
 class ExpandTest(unittest.TestCase):
     """Placeholder expansion in launch strings."""
 

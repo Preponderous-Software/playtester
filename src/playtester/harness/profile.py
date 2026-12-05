@@ -44,6 +44,33 @@ class ProfileError(Exception):
     """A profile that cannot be found, read or used."""
 
 
+# Where a game keeps its own profile, relative to its checkout (the --game-dir).
+GAME_PROFILE_DIRS = ("tests/playtest", ".playtest")
+
+
+def find_in_game(game_dir: str) -> Optional[str]:
+    """The profile a game keeps in its own repository, or None.
+
+    Looks in ``tests/playtest/`` and then ``.playtest/`` under ``game_dir``:
+    ``profile.json`` if it is there, otherwise the only ``*.json`` file. A
+    directory with several and no ``profile.json`` is an error, since picking
+    one would be a guess.
+    """
+    for rel in GAME_PROFILE_DIRS:
+        folder = os.path.join(game_dir, rel)
+        if not os.path.isdir(folder):
+            continue
+        if os.path.isfile(os.path.join(folder, "profile.json")):
+            return os.path.join(folder, "profile.json")
+        found = sorted(f for f in os.listdir(folder) if f.endswith(".json"))
+        if len(found) == 1:
+            return os.path.join(folder, found[0])
+        if found:
+            raise ProfileError("%s holds %d profiles (%s): name one with --profile, or call it profile.json"
+                               % (folder, len(found), ", ".join(found)))
+    return None
+
+
 def available() -> List[str]:
     """The names of the bundled profiles."""
     return sorted(f[:-5] for f in os.listdir(PROFILE_DIR) if f.endswith(".json"))
@@ -59,15 +86,21 @@ def _merge(defaults: Dict[str, Any], data: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def load(name_or_path: str) -> Dict[str, Any]:
+def load(name_or_path: str, game_dir: Optional[str] = None) -> Dict[str, Any]:
     """A profile by bundled name (``beyond-nations``) or by path to a JSON file.
+
+    With no name, and a ``game_dir``, the profile the game keeps in its own
+    repository is used (see ``find_in_game``).
 
     The result has every optional section filled in with its default and a
     ``_source`` entry with the file it came from (agent notes are read
     relative to it).
     """
+    if not name_or_path and game_dir:
+        name_or_path = find_in_game(game_dir) or ""
     if not name_or_path:
-        raise ProfileError("no profile given (pt start --profile NAME, or PT_PROFILE); bundled: " + ", ".join(available()))
+        raise ProfileError("no profile given (pt start --profile NAME or PATH, PT_PROFILE, or a profile in the game's "
+                           "own tests/playtest/); bundled: " + ", ".join(available()))
     path = name_or_path
     if not os.path.isfile(path):
         path = os.path.join(PROFILE_DIR, name_or_path + ".json")

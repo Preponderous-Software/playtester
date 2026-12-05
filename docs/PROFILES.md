@@ -223,3 +223,70 @@ time while the agent thinks. Games read the clock through Strata's
    then `movement`.
 5. To bundle it with playtester, put both files in
    `src/playtester/data/profiles/` and add the name to `tests/test_profiles.py`.
+
+## Keeping the profile in the game's repository
+
+A game does not have to be bundled with playtester. Keep its profile, its
+agent notes and any playtest scripts in the game's own repository, so they
+are versioned with the game and never live in a throwaway scratch directory:
+
+```
+<game>/tests/playtest/
+  profile.json        # the profile (or <game>.json, if it is the only .json here)
+  profile.md          # agent notes, named by "agent_notes" (relative to the profile)
+  launch.sh           # anything the profile's "launch" runs, via {game_dir}/tests/playtest/...
+```
+
+With no `--profile`, `pt start`, `pt smoke` and `pt measure` look in the game
+directory (`--game-dir`, `PT_GAME_DIR` or the current directory) for
+`tests/playtest/profile.json`, or the only `*.json` there, then the same in
+`.playtest/`. Several `.json` files and no `profile.json` is an error that
+lists them. A path also works anywhere a name does:
+
+```bash
+cd ~/mygame
+pt validate-profile tests/playtest/profile.json
+pt smoke                                        # finds tests/playtest/profile.json
+PT_SESSION=s01 pt start --seed 7                # same profile
+pt smoke --profile ~/mygame/tests/playtest/profile.json --game-dir ~/mygame
+```
+
+## A deterministic smoke check in the game's CI
+
+`pt smoke` needs no AI: it plays the profile's `smoke` script (scripted keys,
+clicks and waits; `await` a screen; `shot` a screenshot; `until` an event
+appears in `events.jsonl`) and prints `PASS` or `FAIL` with the log tail and
+`fail.png`, exiting non-zero on failure. With the Strata driver and
+`--clock stepped`, two runs of the same build and seed play the same frames.
+That makes it a CI check. A GitHub Actions job for an X11 profile kept in the
+game's repo (build the game first, as its profile's `build` says):
+
+```yaml
+  playtest-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the game
+        run: ./build.sh                     # whatever the game's build is
+      - name: Install Xvfb and the input/screenshot tools (x11 driver only)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends xvfb xauth scrot xdotool imagemagick
+      - name: Install playtester (pin a release tag or commit)
+        run: pip install "git+https://github.com/Preponderous-Software/playtester@<tag-or-sha>"
+      - name: Smoke playtest
+        run: PT_ROOT="$RUNNER_TEMP/pt" pt smoke --game-dir .
+      - name: Keep the screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-smoke
+          path: ${{ runner.temp }}/pt
+```
+
+A Strata-driver profile needs no Xvfb or input tools (only EGL:
+`libegl1 libgl1-mesa-dri`), and `pt smoke --clock stepped` makes the run
+repeat frame for frame.
