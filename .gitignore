@@ -48,3 +48,7 @@ screenshots/
 *.jpg
 !tests/fixtures/**/*.png
 !docs/media/*.png
+
+# Native/TaleWorlds-derived data, game logs and private data stay local (Windows driver)
+rgl_log.txt
+*.reg
