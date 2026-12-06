@@ -166,6 +166,13 @@ time while the agent thinks. Games read the clock through Strata's
   the holder's name while it is held; `pt stop` releases it. A lock whose
   relay no longer runs is stale and is taken over.
 
+  Where several agents share the desktop through a lease file (JSON with a
+  `holders` list of `{"name", "mode", "until", "note"}`, `until` in epoch
+  seconds; `PT_DESKTOP_LEASE_FILE`, default `~/.local/state/desktop-lease.json`),
+  `pt start` checks it first. With `PT_DESKTOP_LEASE_NAME` set to your
+  lease's name, a live lease held by anyone else refuses the start; without
+  it, a live lease only prints a warning. With no lease file nothing changes.
+
   `pt start` starts one `powershell.exe` helper for the session
   (`data/windows/pt_helper.ps1`, held by a small relay like the Strata
   driver's), then launches the game (`Start-Process`; `launch.command` is the

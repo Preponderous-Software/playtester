@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import time
 from typing import Any, Dict, List, Optional
 
@@ -155,6 +156,11 @@ def start(session: Any, profile: Dict[str, Any], game_dir: str, extra_args: List
     exe = plan["command"][0]
     if not attach and not os.path.isfile(exe):
         raise HarnessError("no game executable at %s (pt start --game-dir: the game's install folder)" % exe)
+    refusal, warning = windows_driver.check_lease(os.environ.get("PT_DESKTOP_LEASE_NAME"))
+    if refusal:
+        raise HarnessError(refusal)
+    if warning:
+        sys.stderr.write("pt: warning: %s\n" % warning)
     try:
         windows_driver.acquire_lock(session.name, session.root, os.getpid())
     except windows_driver.DesktopLockError as e:

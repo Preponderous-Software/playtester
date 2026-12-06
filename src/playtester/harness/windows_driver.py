@@ -308,6 +308,59 @@ def acquire_lock(session: str, root: str, pid: int, path: Optional[str] = None) 
     raise DesktopLockError("could not take the desktop lock %s" % path)
 
 
+# --- an optional desktop lease ----------------------------------------------------
+
+DEFAULT_LEASE = os.path.join(os.path.expanduser("~"), ".local", "state", "desktop-lease.json")
+
+
+def lease_path() -> str:
+    """The desktop lease file (``PT_DESKTOP_LEASE_FILE``, default ``~/.local/state/desktop-lease.json``)."""
+    return os.environ.get("PT_DESKTOP_LEASE_FILE") or DEFAULT_LEASE
+
+
+def lease_holders(path: Optional[str] = None, now: Optional[float] = None) -> List[Dict[str, Any]]:
+    """The live holders of the desktop lease: entries of its ``holders`` list whose ``until`` (epoch
+    seconds) has not passed. A missing, damaged or differently shaped file has none."""
+    now = time.time() if now is None else now
+    try:
+        with open(path or lease_path(), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    holders = data.get("holders") if isinstance(data, dict) else None
+    if not isinstance(holders, list):
+        return []
+    live = []
+    for h in holders:
+        if isinstance(h, dict) and isinstance(h.get("until"), (int, float)) and h["until"] > now:
+            live.append(h)
+    return live
+
+
+def check_lease(name: Optional[str], path: Optional[str] = None,
+                now: Optional[float] = None) -> Tuple[Optional[str], Optional[str]]:
+    """Whether a desktop lease allows a session to drive the desktop: (refusal, warning).
+
+    Some machines share the desktop between several agents through a lease file (JSON:
+    ``{"holders": [{"name", "mode", "until", "note"}], ...}``), taken before ``pt start``.
+    With ``name`` (``PT_DESKTOP_LEASE_NAME``), a live holder with another name is a refusal.
+    Without it, a live lease held by anyone is only a warning, so a setup without leases
+    behaves as before.
+    """
+    holders = lease_holders(path, now)
+    others = [h for h in holders if h.get("name") != name] if name else holders
+    if not others:
+        return None, None
+    who = ", ".join("%s (%s, until %s%s)" % (
+        h.get("name"), h.get("mode", "?"), time.strftime("%H:%M", time.localtime(h["until"])),
+        ": " + h["note"] if h.get("note") else "") for h in others)
+    if name:
+        return ("the Windows desktop is leased to %s, not to %s; wait for the lease (lease file %s)"
+                % (who, name, path or lease_path())), None
+    return None, ("the Windows desktop is leased to %s; set PT_DESKTOP_LEASE_NAME to your lease's name "
+                  "so pt can tell whether it is yours" % who)
+
+
 def update_lock(session: str, root: str, pid: int, path: Optional[str] = None) -> None:
     """Points our lock at ``pid`` (the relay, which lives as long as the session)."""
     from .session import proc_start_time
