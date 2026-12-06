@@ -208,6 +208,9 @@ the foreground window) for as long as it runs, so:
   second session is refused with the name of the one holding it; `pt stop`
   releases it, and a lock left by a session whose relay has gone is taken
   over. Run Windows-driver goals one after another, never in parallel;
+  sessions that share the desktop can take turns with `desktop-queue`
+  (`wait NAME` in the background, then `PT_DESKTOP_HOLDER=NAME pt start`,
+  then `release NAME`; see the README's "Sharing the Windows desktop");
 - tell the owner before starting one, and keep it short;
 - `pt start --attach` drives a copy of the game that is already open (as
   it is, in whatever module) and `pt stop` leaves it open; without

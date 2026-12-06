@@ -91,6 +91,7 @@ src/playtester/
                            ptline.py (probe lines: format, check digit, decoder)
   agents/                  prompt.py (pt prompt), report.py (pt report), aggregate.py (pt aggregate)
   schema.py, probecheck.py Mini JSON Schema validator; probe contract checker
+  desktop_queue.py         desktop-queue: FIFO + holds in front of the Windows desktop lock
   ghosts.py                pt ghosts: runs' track.jsonl as fading trails, rendered with Strata (optional binding)
   demo.py                  Tiny libX11 game implementing the probe (end-to-end tests)
   data/                    profiles/*.json + *.md, schemas/*.json, prompts/AGENT_PROMPT.md, skills/playtest/SKILL.md

@@ -13,6 +13,14 @@ start`` takes the desktop lock (``~/.pt-windows-desktop.lock``, or
 ``PT_WINDOWS_LOCK``) and ``pt stop`` gives it back. A lock whose holder has
 gone (its relay's process no longer runs) is stale and is taken over.
 
+Work on the desktop that is not a ``pt`` session (an installer, a check run
+by hand) takes the same lock as a *hold* (``desktop-queue hold`` or ``wait``,
+``playtester.desktop_queue``): a lock record with ``"hold": true`` and
+``root`` ``"desktop-queue"``, whose ``pid`` is a small keeper process that
+lives as long as the hold. ``pt start`` in a shell whose ``PT_DESKTOP_HOLDER``
+names the holder runs inside the hold (it leaves the record alone, and ``pt
+stop`` does not remove it); everyone else is refused as for any live lock.
+
 How a session runs:
 
 1. ``pt start`` takes the desktop lock, then starts the session's relay
@@ -46,6 +54,8 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_LOCK = os.path.join(os.path.expanduser("~"), ".pt-windows-desktop.lock")
+# The ``root`` of a hold record: not an absolute path, so never a pt session's root.
+HOLD_ROOT = "desktop-queue"
 POWERSHELL = "powershell.exe"
 # The helper's bootstrap: connect back to the relay, say the session's token,
 # read the helper script up to the marker, and run it only if its SHA-256 is
@@ -266,7 +276,16 @@ def lock_is_live(holder: Optional[Dict[str, Any]]) -> bool:
     return same_process(pid, holder.get("pidStart"), ["windows_relay", "playtester"])
 
 
+def is_hold(holder: Optional[Dict[str, Any]]) -> bool:
+    """Whether a lock record is a hold (``desktop-queue``) rather than a pt session's lock."""
+    return bool(holder) and bool(holder.get("hold")) and holder.get("root") == HOLD_ROOT
+
+
 def describe_holder(holder: Dict[str, Any]) -> str:
+    if is_hold(holder):
+        return "a desktop-queue hold by %s (pid %s, since %s)" % (
+            holder.get("session"), holder.get("pid"),
+            time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(holder.get("startedAtMs", 0) / 1000.0)))
     return "session %s (in %s, pid %s, since %s)" % (
         holder.get("session"), holder.get("root"), holder.get("pid"),
         time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(holder.get("startedAtMs", 0) / 1000.0)))
@@ -279,6 +298,10 @@ def acquire_lock(session: str, root: str, pid: int, path: Optional[str] = None) 
     session (same name and root) is taken over, so a session can be restarted;
     a stale one (its pid gone, or a different process now has that pid) is
     replaced. Returns what was written.
+
+    A live hold (see ``take_hold``) whose holder is named by the environment
+    variable ``PT_DESKTOP_HOLDER`` is left as it is and returned: the session
+    runs inside the hold, and ``release_lock`` will not remove it.
     """
     from .session import proc_start_time
     path = path or lock_path()
@@ -293,7 +316,15 @@ def acquire_lock(session: str, root: str, pid: int, path: Optional[str] = None) 
                 if holder is None:
                     continue  # removed meanwhile
                 mine = holder.get("session") == session and holder.get("root") == root
-                if lock_is_live(holder) and not mine:
+                live = lock_is_live(holder)
+                if live and is_hold(holder) and holder.get("session") == os.environ.get("PT_DESKTOP_HOLDER"):
+                    return holder
+                if live and not mine:
+                    if is_hold(holder):
+                        raise DesktopLockError(
+                            "the Windows desktop is held by %s (if that is you, run pt with "
+                            "PT_DESKTOP_HOLDER=%s; the lock is %s)" % (describe_holder(holder),
+                                                                       holder.get("session"), path))
                     raise DesktopLockError(
                         "the Windows desktop is being driven by %s; only one session may drive it at a time "
                         "(pt stop that session first; the lock is %s)" % (describe_holder(holder), path))
@@ -337,6 +368,56 @@ def release_lock(session: str, root: str, path: Optional[str] = None) -> bool:
             return True
         except OSError:
             return False
+
+
+def take_hold(holder: str, pid: int, path: Optional[str] = None,
+              extra: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+    """Takes the desktop lock as a hold for ``holder`` (a free-form name), kept alive by ``pid``.
+
+    Returns the record written, or None when a live session or hold already
+    has the desktop (a stale or damaged lock is replaced, as ``acquire_lock``
+    does). ``extra`` adds fields (an estimate, a note) to the record.
+    """
+    from .session import proc_start_time
+    path = path or lock_path()
+    me = dict(extra or {})
+    me.update({"session": holder, "root": HOLD_ROOT, "hold": True, "pid": pid, "pidStart": proc_start_time(pid),
+               "startedAtMs": int(time.time() * 1000), "host": socket.gethostname()})
+    with _lock_guard(path):
+        for _ in range(5):
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            except FileExistsError:
+                current = read_lock(path)
+                if current is None:
+                    continue
+                if lock_is_live(current):
+                    return None
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(me, f)
+            return me
+    return None
+
+
+def drop_hold(holder: str, path: Optional[str] = None, pid: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """Removes the lock if it is ``holder``'s hold (and, with ``pid``, kept by that pid); returns the record."""
+    path = path or lock_path()
+    with _lock_guard(path):
+        current = read_lock(path)
+        if not is_hold(current) or current.get("session") != holder:
+            return None
+        if pid is not None and current.get("pid") != pid:
+            return None
+        try:
+            os.remove(path)
+        except OSError:
+            return None
+        return current
 
 
 # --- coordinates ----------------------------------------------------------------

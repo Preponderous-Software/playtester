@@ -101,6 +101,24 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target a
 
 A game without a probe can still be playtested from screenshots alone; the probe adds precise state, events and the `await`, `face` and `walkto` commands.
 
+## Sharing the Windows desktop
+
+The Windows driver's desktop lock lets one session at a time drive the desktop, but a second session is simply refused. When several agent sessions on one machine share a Windows desktop, `desktop-queue` puts them in line in front of that lock, so each waits its turn without telling the others, and covers desktop work that is not a `pt` session (an installer, a check run by hand) with a **hold** on the same lock.
+
+```bash
+desktop-queue status                                   # who holds the desktop, for how long, who waits (--json)
+desktop-queue wait NAME --minutes 20 --note "UI check" # join, block until NAME's turn, then hold it (exit 0)
+PT_DESKTOP_HOLDER=NAME pt start ...                    # pt runs inside NAME's hold; pt stop leaves the hold
+desktop-queue release NAME                             # free the desktop; the next in line gets it
+desktop-queue hold NAME                                # hold it now, if free and nobody is ahead (exit 1 if not)
+desktop-queue join NAME [--minutes N] [--note TEXT]    # get in line without waiting
+desktop-queue leave NAME                               # get out of line
+```
+
+`NAME` is free-form (a session's name). An agent runs `wait` as a background job: it exits when the desktop is that session's, which is the notification. `wait --timeout S` gives up after S seconds with exit 2 and stays in line. `python -m playtester.desktop_queue` is the same command.
+
+The queue is a JSON file next to the lock (`~/.pt-windows-desktop.queue.json`; `PT_DESKTOP_QUEUE` or `--queue`), changed under an `flock`. A hold is a lock record in the driver's own format whose pid is a small keeper process, so the driver's staleness check covers it: a hold ends at `release`, if its keeper dies, or after `--max-hold-minutes` (default 240), when the keeper frees the desktop itself. Queue entries are dropped when the `wait` that owned them has gone, and entries nobody waits on after `--max-age-minutes` (default 360). A `pt` session started outside the queue still holds the desktop as before, and waiters wait for it.
+
 ## Ghost trails
 
 `pt ghosts` replays recorded sessions as fading coloured paths, one colour a session, so a run shows at a glance where players went, where they lingered and where they gave up: a **ring** marks a stall, a **cube** a death, a **pin** where the session ended.

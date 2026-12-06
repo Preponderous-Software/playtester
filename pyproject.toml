@@ -46,6 +46,7 @@ automation = [
 [project.scripts]
 pt = "playtester.harness.cli:main"
 playtester = "playtester.harness.cli:main"
+desktop-queue = "playtester.desktop_queue:main"
 
 [project.urls]
 Homepage = "https://github.com/Preponderous-Software/playtester"
