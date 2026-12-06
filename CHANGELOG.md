@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Windows driver: `pt start` checks an optional desktop lease file (`PT_DESKTOP_LEASE_FILE`, default `~/.local/state/desktop-lease.json`; live entries of its `holders` list). With `PT_DESKTOP_LEASE_NAME`, a lease held by another name refuses the start; without it, a live lease is a warning only. No lease file, no change
 - A game can keep its profile in its own repository: with no `--profile`, `pt start`, `pt smoke` and `pt measure` use `tests/playtest/profile.json` (or the only `*.json` there, then `.playtest/`) under the game directory. `docs/PROFILES.md` documents the layout and a GitHub Actions job that runs `pt smoke` as a deterministic CI check
 - `pt face --to YAW`: turn the short way until `player.yawDeg` reads YAW, the game's own heading, so an agent can face a heading without working out which way the game's yaw grows
 - Tests pinning `face` to the bundled `beyond-nations` profile's conventions (right-handed world: A raises `yawDeg` and turns left, D lowers it and turns right; `face DEG` + is right on screen), replayed from yaw readings of a recorded playtest

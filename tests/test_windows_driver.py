@@ -160,6 +160,63 @@ class PathsAndCoordinatesTest(unittest.TestCase):
         self.assertIsNone(windows_driver.pick_window(windows[2:], "^Mount&Blade", 1024))
 
 
+class DesktopLeaseTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "lease.json")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def write(self, holders):
+        with open(self.path, "w") as f:
+            json.dump({"holders": holders, "queue": []}, f)
+
+    def test_no_lease_file_allows_anyone(self):
+        self.assertEqual(windows_driver.check_lease("A", self.path), (None, None))
+        self.assertEqual(windows_driver.check_lease(None, self.path), (None, None))
+
+    def test_my_own_lease_allows_me(self):
+        self.write([{"name": "A", "mode": "exclusive", "until": 2000}])
+        self.assertEqual(windows_driver.check_lease("A", self.path, now=1000), (None, None))
+
+    def test_another_live_lease_refuses_a_named_session(self):
+        self.write([{"name": "B", "mode": "exclusive", "until": 2000, "note": "screenshots"}])
+        refusal, warning = windows_driver.check_lease("A", self.path, now=1000)
+        self.assertIsNone(warning)
+        self.assertIn("leased to B (exclusive", refusal)
+        self.assertIn("screenshots", refusal)
+        self.assertIn("not to A", refusal)
+
+    def test_without_a_name_a_live_lease_only_warns(self):
+        self.write([{"name": "B", "mode": "offscreen", "until": 2000}])
+        refusal, warning = windows_driver.check_lease(None, self.path, now=1000)
+        self.assertIsNone(refusal)
+        self.assertIn("PT_DESKTOP_LEASE_NAME", warning)
+
+    def test_expired_and_malformed_entries_are_ignored(self):
+        self.write([{"name": "B", "until": 999}, {"name": "C"}, "junk"])
+        self.assertEqual(windows_driver.check_lease("A", self.path, now=1000), (None, None))
+        with open(self.path, "w") as f:
+            f.write("{not json")
+        self.assertEqual(windows_driver.lease_holders(self.path), [])
+        with open(self.path, "w") as f:
+            json.dump([1, 2], f)
+        self.assertEqual(windows_driver.lease_holders(self.path), [])
+
+    def test_the_lease_file_comes_from_the_environment(self):
+        old = os.environ.get("PT_DESKTOP_LEASE_FILE")
+        os.environ["PT_DESKTOP_LEASE_FILE"] = self.path
+        try:
+            self.assertEqual(windows_driver.lease_path(), self.path)
+        finally:
+            if old is None:
+                del os.environ["PT_DESKTOP_LEASE_FILE"]
+            else:
+                os.environ["PT_DESKTOP_LEASE_FILE"] = old
+
+
 class DesktopLockTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
