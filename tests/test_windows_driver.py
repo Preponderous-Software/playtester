@@ -595,6 +595,16 @@ class FakeDesktopSessionTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.dir, "desktop.lock")))
         self.assertEqual(pt(env, "shot", "after").returncode, 1)
 
+    def test_a_window_on_a_second_monitor_is_shot_and_clicked_at_its_own_position(self):
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999", FAKE_WIN_CLIENT="[3104, 222, 1600, 900]")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = pt(env, "shot", "second")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ops("shot")[-1]["rect"], [3104, 222, 1600, 900])
+        self.assertEqual(pt(env, "click", "640", "360").returncode, 0)
+        self.assertEqual(self.ops("move")[-1], {"op": "move", "x": 3904, "y": 672})  # the window's centre
+
     def test_look_and_typing_with_keys_reach_the_helper(self):
         env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999")
         r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
@@ -670,6 +680,25 @@ class FakeDesktopSessionTest(unittest.TestCase):
         r = pt(dict(self.env, PT_SESSION="s01"), "start", "--profile", "demo", "--attach")
         self.assertEqual(r.returncode, 1)
         self.assertIn("windows", r.stderr)
+
+
+class HelperDpiTest(unittest.TestCase):
+    """The PowerShell helper cannot run here, so its source is checked."""
+
+    def setUp(self):
+        path = os.path.join(SRC, "playtester", "data", "windows", "pt_helper.ps1")
+        with open(path, encoding="utf-8-sig") as f:
+            self.script = f.read()
+
+    def test_per_monitor_awareness_is_tried_first_with_the_old_call_as_fallback(self):
+        body = self.script[self.script.index("function SetDpiAwareness"):self.script.index("$PtDpi = SetDpiAwareness")]
+        self.assertIn("foreach ($context in -4, -3)", body)
+        self.assertLess(body.index("::SetProcessDpiAwarenessContext("), body.index("::SetProcessDPIAware()"))
+
+    def test_awareness_is_set_before_any_window_or_screen_call(self):
+        after_types = self.script.index('"@ -ReferencedAssemblies System.Drawing')
+        start = self.script.index("function SetDpiAwareness")
+        self.assertNotIn("[PtWin]::", self.script[after_types:start])
 
 
 class WindowsPathTest(unittest.TestCase):

@@ -5,7 +5,9 @@
 # pt starts it once per session (through the session's relay), so the
 # user32 bindings below are compiled once, not on every action.
 #
-# Coordinates are physical screen pixels (the process is made DPI aware).
+# Coordinates are physical screen pixels on every monitor: the process is made
+# per-monitor DPI aware (see SetDpiAwareness below). Window rectangles, the
+# pointer and screen captures then share that one space.
 # Keys are scancodes sent with SendInput and KEYEVENTF_SCANCODE: games that
 # read DirectInput or raw scancodes ignore virtual-key-only events.
 
@@ -54,6 +56,7 @@ public static class PtWin {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
@@ -136,7 +139,23 @@ public static class PtWin {
 }
 "@ -ReferencedAssemblies System.Drawing
 
-[void][PtWin]::SetProcessDPIAware()
+# Must run before any window, screen or pointer call. With system awareness only
+# (SetProcessDPIAware), Windows rescales coordinates for a monitor whose scaling
+# differs from the primary's, so a window there is captured offset and cut off.
+# -4 is per-monitor v2 (Windows 10 1703), -3 per-monitor (1607); older Windows
+# has neither (the call is missing and throws) and gets system awareness.
+function SetDpiAwareness {
+    foreach ($context in -4, -3) {
+        try {
+            if ([PtWin]::SetProcessDpiAwarenessContext([IntPtr]$context)) {
+                return $(if ($context -eq -4) { 'per-monitor-v2' } else { 'per-monitor' })
+            }
+        } catch { }
+    }
+    [void][PtWin]::SetProcessDPIAware()
+    return 'system'
+}
+$PtDpi = SetDpiAwareness
 
 function Describe([IntPtr]$h) {
     $c = [PtWin]::Client($h)
@@ -169,7 +188,7 @@ function StartTicks($p) { try { return [string]$p.StartTime.ToUniversalTime().Ti
 
 function Handle($r) {
     switch ($r.op) {
-        'ping' { return @{ ok = $true; pid = $PID } }
+        'ping' { return @{ ok = $true; pid = $PID; dpi = $PtDpi } }
         'policy' {
             if ($PtPolicy.set) { return Refused 'the policy is already set' }
             $keys = @($r.registry | Where-Object { ([string]$_).StartsWith('HKCU:\', [StringComparison]::OrdinalIgnoreCase) })
