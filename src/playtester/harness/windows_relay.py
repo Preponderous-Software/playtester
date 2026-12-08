@@ -106,10 +106,12 @@ class Relay:
                 conn.sendall(script.encode("utf-8") + b"\n" + END_OF_SCRIPT.encode() + b"\n" + b'{"op":"ping"}\n')
                 reply = self._read_line(conn, deadline)
                 try:
-                    ok = bool(reply) and json.loads(reply).get("ok")
+                    pong = json.loads(reply) if reply else None
                 except ValueError:
-                    ok = False
+                    pong = None
+                ok = isinstance(pong, dict) and bool(pong.get("ok"))
                 if ok:
+                    self.record_dpi(pong.get("dpi"))
                     conn.settimeout(None)
                     self.conn = conn
                     self.helper = proc
@@ -126,6 +128,16 @@ class Relay:
         except OSError:
             pass
         return False
+
+    def record_dpi(self, mode: Optional[str]) -> None:
+        """Records the DPI awareness the helper obtained, with a warning unless it is per-monitor."""
+        mode = str(mode) if mode else "not reported"
+        self.record("event", "helper DPI awareness: %s" % mode)
+        if not mode.startswith("per-monitor"):
+            warning = ("warning: the helper is not per-monitor DPI aware (%s): a window on a monitor scaled "
+                       "differently from the primary may be captured offset and clicked in the wrong place" % mode)
+            self.record("event", warning)
+            print(warning, file=sys.stderr, flush=True)
 
     def _read_line(self, conn: socket.socket, deadline: float) -> Optional[str]:
         """One line from ``conn`` before ``deadline`` (the rest stays in helper_buf), or None."""

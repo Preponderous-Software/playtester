@@ -8,7 +8,7 @@ one game process. What it was asked to do is appended, one JSON line an op,
 to ``$FAKE_WIN_LOG``. ``$FAKE_WIN_RUNNING`` (a pid) pretends the game is
 already running; ``$FAKE_WIN_REGISTRY`` (JSON ``{"KEY\\\\name": value}``) seeds
 the registry; ``$FAKE_WIN_CLIENT`` (JSON ``[x, y, w, h]``) places the game's client
-area. Screenshots are solid PNGs of the requested size. ``look`` and ``strokes``
+area; ``$FAKE_WIN_DPI`` is the DPI awareness ``ping`` reports (per-monitor-v2). Screenshots are solid PNGs of the requested size. ``look`` and ``strokes``
 check the same bounds as the real helper.
 """
 
@@ -93,6 +93,8 @@ def main():
             reply = {"ok": False, "op": op, "error": "refused: " + refused}
         elif bad:
             reply = {"ok": False, "op": op, "error": bad}
+        elif op == "ping":
+            reply["dpi"] = os.environ.get("FAKE_WIN_DPI", "per-monitor-v2")
         elif op == "policy":
             if policy is not None:
                 reply = {"ok": False, "op": op, "error": "refused: the policy is already set"}

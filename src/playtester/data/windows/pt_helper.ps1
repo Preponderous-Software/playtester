@@ -57,6 +57,12 @@ public static class PtWin {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern IntPtr GetThreadDpiAwarenessContext();
+    [DllImport("user32.dll")] public static extern bool AreDpiAwarenessContextsEqual(IntPtr a, IntPtr b);
+    [DllImport("user32.dll")] public static extern int GetAwarenessFromDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] public static extern bool IsProcessDPIAware();
+    [DllImport("shcore.dll")] public static extern int SetProcessDpiAwareness(int value);
+    [DllImport("shcore.dll")] public static extern int GetProcessDpiAwareness(IntPtr process, out int value);
     [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
@@ -142,18 +148,36 @@ public static class PtWin {
 # Must run before any window, screen or pointer call. With system awareness only
 # (SetProcessDPIAware), Windows rescales coordinates for a monitor whose scaling
 # differs from the primary's, so a window there is captured offset and cut off.
-# -4 is per-monitor v2 (Windows 10 1703), -3 per-monitor (1607); older Windows
-# has neither (the call is missing and throws) and gets system awareness.
+# Per-monitor v2 through SetProcessDpiAwarenessContext (Windows 10 1703), then
+# per-monitor through shcore's SetProcessDpiAwareness (Windows 8.1), then system
+# awareness. A call that is missing throws; one refused because the awareness is
+# already set (a manifest or compatibility setting) returns an error. Either way
+# the mode reported is the one read back afterwards, not the one asked for.
 function SetDpiAwareness {
-    foreach ($context in -4, -3) {
-        try {
-            if ([PtWin]::SetProcessDpiAwarenessContext([IntPtr]$context)) {
-                return $(if ($context -eq -4) { 'per-monitor-v2' } else { 'per-monitor' })
-            }
-        } catch { }
-    }
-    [void][PtWin]::SetProcessDPIAware()
-    return 'system'
+    try { [void][PtWin]::SetProcessDpiAwarenessContext([IntPtr]-4) } catch { }
+    if ((DpiMode) -notlike 'per-monitor*') { try { [void][PtWin]::SetProcessDpiAwareness(2) } catch { } }
+    if ((DpiMode) -notlike 'per-monitor*') { try { [void][PtWin]::SetProcessDPIAware() } catch { } }
+    return DpiMode
+}
+
+# The awareness in effect: per-monitor-v2, per-monitor, system, unaware or unknown.
+# Each query needs a newer Windows than the next, so a missing one falls through.
+function DpiMode {
+    $names = @{ 0 = 'unaware'; 1 = 'system'; 2 = 'per-monitor' }
+    try {
+        $context = [PtWin]::GetThreadDpiAwarenessContext()
+        if ([PtWin]::AreDpiAwarenessContextsEqual($context, [IntPtr]-4)) { return 'per-monitor-v2' }
+        $awareness = [PtWin]::GetAwarenessFromDpiAwarenessContext($context)
+        if ($names.ContainsKey($awareness)) { return $names[$awareness] }
+    } catch { }
+    try {
+        [int]$awareness = -1
+        if ([PtWin]::GetProcessDpiAwareness([IntPtr]::Zero, [ref]$awareness) -eq 0 -and $names.ContainsKey($awareness)) {
+            return $names[$awareness]
+        }
+    } catch { }
+    try { return $(if ([PtWin]::IsProcessDPIAware()) { 'system' } else { 'unaware' }) } catch { }
+    return 'unknown'
 }
 $PtDpi = SetDpiAwareness
 

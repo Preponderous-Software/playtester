@@ -187,8 +187,10 @@ time while the agent thinks. Games read the clock through Strata's
   scales it to `window.width` x `window.height`; clicks are scaled back.
   The helper is per-monitor DPI aware, so window positions, captures and the
   pointer are physical pixels even on monitors with different scaling (before
-  Windows 10 1607, only for monitors scaled like the primary one).
-  `desktop.jsonl` records every line sent to the helper.
+  Windows 8.1, only for monitors scaled like the primary one).
+  `desktop.jsonl` records every line sent to the helper, and the DPI awareness
+  the helper obtained (`helper DPI awareness: ...`), with a warning when it is
+  not per-monitor.
 
   `pt move X Y` places the pointer at an absolute position, which a game in
   mouse look ignores; `pt look DX DY [--steps N]` turns the view: one helper

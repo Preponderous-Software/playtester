@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- Windows driver: on a monitor whose scaling differs from the primary's, a window was captured offset, with its right and bottom cut off. The helper now asks for per-monitor DPI awareness (v2, then v1, then the old system awareness on older Windows), so window rectangles, screenshots and the pointer use physical pixels on every monitor
+- Windows driver: on a monitor whose scaling differs from the primary's, a window was captured offset, with its right and bottom cut off. The helper now asks for per-monitor DPI awareness (v2 on Windows 10 1703 and later, then v1 on Windows 8.1 and later, then the old system awareness), so window rectangles, screenshots and the pointer use physical pixels on every monitor. The helper reads back the mode it obtained and the relay records it in `desktop.jsonl`, with a warning when it is not per-monitor
 
 ### Added
 - Windows driver: `pt start` checks an optional desktop lease file (`PT_DESKTOP_LEASE_FILE`, default `~/.local/state/desktop-lease.json`; live entries of its `holders` list). With `PT_DESKTOP_LEASE_NAME`, a lease held by another name refuses the start; without it, a live lease is a warning only. No lease file, no change
