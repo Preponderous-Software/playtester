@@ -7,7 +7,8 @@ the marker, and then answers the helper's ops against a pretend desktop with
 one game process. What it was asked to do is appended, one JSON line an op,
 to ``$FAKE_WIN_LOG``. ``$FAKE_WIN_RUNNING`` (a pid) pretends the game is
 already running; ``$FAKE_WIN_REGISTRY`` (JSON ``{"KEY\\\\name": value}``) seeds
-the registry. Screenshots are solid PNGs of the requested size. ``look`` and ``strokes``
+the registry; ``$FAKE_WIN_CLIENT`` (JSON ``[x, y, w, h]``) places the game's client
+area; ``$FAKE_WIN_DPI`` is the DPI awareness ``ping`` reports (per-monitor-v2). Screenshots are solid PNGs of the requested size. ``look`` and ``strokes``
 check the same bounds as the real helper.
 """
 
@@ -49,6 +50,7 @@ def main():
     game = {"pid": int(running), "alive": True, "ticks": "111"} if running else None
     registry = json.loads(os.environ.get("FAKE_WIN_REGISTRY") or "{}")
     policy = None
+    client = json.loads(os.environ.get("FAKE_WIN_CLIENT") or "null") or CLIENT
     sock = socket.create_connection(("127.0.0.1", port))
     f = sock.makefile("rwb")
     f.write((token + "\n").encode())
@@ -91,6 +93,8 @@ def main():
             reply = {"ok": False, "op": op, "error": "refused: " + refused}
         elif bad:
             reply = {"ok": False, "op": op, "error": bad}
+        elif op == "ping":
+            reply["dpi"] = os.environ.get("FAKE_WIN_DPI", "per-monitor-v2")
         elif op == "policy":
             if policy is not None:
                 reply = {"ok": False, "op": op, "error": "refused: the policy is already set"}
@@ -104,7 +108,7 @@ def main():
             reply["alive"] = bool(game and game["alive"] and game["pid"] == req["pid"])
         elif op in ("windows", "window", "focus"):
             win = {"hwnd": 77, "pid": game["pid"] if game else 0, "title": "Fake Game", "class": "Fake",
-                   "client": CLIENT, "minimized": False, "foreground": True}
+                   "client": client, "minimized": False, "foreground": True}
             reply.update({"windows": [win, dict(win, hwnd=78, title="Proxy")]} if op == "windows" else {"window": win})
             if op == "focus":
                 reply["foreground"] = True
@@ -115,7 +119,7 @@ def main():
             if game:
                 game["alive"] = False
         elif op == "shot":
-            png(local_path(req["path"]), int(req["width"]) or CLIENT[2], int(req["height"]) or CLIENT[3])
+            png(local_path(req["path"]), int(req["width"]) or client[2], int(req["height"]) or client[3])
         elif op == "regget":
             key = req["key"] + "\\" + req["name"]
             reply.update({"exists": key in registry, "value": registry.get(key)})

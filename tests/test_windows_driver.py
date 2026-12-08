@@ -595,6 +595,52 @@ class FakeDesktopSessionTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.dir, "desktop.lock")))
         self.assertEqual(pt(env, "shot", "after").returncode, 1)
 
+    def test_a_window_on_a_second_monitor_is_shot_and_clicked_at_its_own_position(self):
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999", FAKE_WIN_CLIENT="[3104, 222, 1600, 900]")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = pt(env, "shot", "second")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ops("shot")[-1]["rect"], [3104, 222, 1600, 900])
+        self.assertEqual(pt(env, "click", "640", "360").returncode, 0)
+        self.assertEqual(self.ops("move")[-1], {"op": "move", "x": 3904, "y": 672})  # the window's centre
+
+    def test_a_window_left_of_and_above_the_primary_monitor_has_negative_coordinates(self):
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999", FAKE_WIN_CLIENT="[-1600, -600, 1600, 900]")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = pt(env, "shot", "left")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.ops("shot")[-1]["rect"], [-1600, -600, 1600, 900])
+        self.assertEqual(pt(env, "click", "640", "360").returncode, 0)
+        self.assertEqual(self.ops("move")[-1], {"op": "move", "x": -800, "y": -150})  # the window's centre
+        self.assertEqual(pt(env, "click", "0", "0").returncode, 0)
+        self.assertEqual(self.ops("move")[-1], {"op": "move", "x": -1600, "y": -600})  # its top left corner
+
+    def desktop_events(self, session):
+        return [r["line"] for r in read_jsonl(os.path.join(self.dir, "runs", session, "desktop.jsonl"))
+                if r["dir"] == "event"]
+
+    def test_the_dpi_awareness_from_the_ping_is_recorded(self):
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        events = self.desktop_events("s01")
+        self.assertIn("helper DPI awareness: per-monitor-v2", events)
+        self.assertFalse([e for e in events if e.startswith("warning:")])
+
+    def test_a_helper_without_per_monitor_awareness_is_warned_about(self):
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999", FAKE_WIN_DPI="system")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        events = self.desktop_events("s01")
+        self.assertIn("helper DPI awareness: system", events)
+        warnings = [e for e in events if e.startswith("warning:")]
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("not per-monitor DPI aware (system)", warnings[0])
+        with open(os.path.join(self.dir, "runs", "s01", "relay.log"), encoding="utf-8") as f:
+            self.assertIn("not per-monitor DPI aware (system)", f.read())
+
     def test_look_and_typing_with_keys_reach_the_helper(self):
         env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999")
         r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game, "--attach")
@@ -670,6 +716,37 @@ class FakeDesktopSessionTest(unittest.TestCase):
         r = pt(dict(self.env, PT_SESSION="s01"), "start", "--profile", "demo", "--attach")
         self.assertEqual(r.returncode, 1)
         self.assertIn("windows", r.stderr)
+
+
+class HelperDpiTest(unittest.TestCase):
+    """The PowerShell helper cannot run here, so its source is checked."""
+
+    def setUp(self):
+        path = os.path.join(SRC, "playtester", "data", "windows", "pt_helper.ps1")
+        with open(path, encoding="utf-8-sig") as f:
+            self.script = f.read()
+
+    def test_per_monitor_awareness_is_tried_first_with_the_old_call_as_fallback(self):
+        body = self.script[self.script.index("function SetDpiAwareness"):self.script.index("function DpiMode")]
+        v2 = body.index("::SetProcessDpiAwarenessContext([IntPtr]-4)")
+        v1 = body.index("::SetProcessDpiAwareness(2)")
+        system = body.index("::SetProcessDPIAware()")
+        self.assertLess(v2, v1)
+        self.assertLess(v1, system)
+
+    def test_the_mode_reported_is_read_back_not_assumed(self):
+        body = self.script[self.script.index("function SetDpiAwareness"):self.script.index("function DpiMode")]
+        self.assertIn("    return DpiMode\n}", body)
+        self.assertNotIn("return 'system'", body)
+        mode = self.script[self.script.index("function DpiMode"):self.script.index("$PtDpi = SetDpiAwareness")]
+        for query in ("GetThreadDpiAwarenessContext", "GetProcessDpiAwareness", "IsProcessDPIAware"):
+            self.assertIn("::" + query + "(", mode)
+        self.assertIn("dpi = $PtDpi", self.script)
+
+    def test_awareness_is_set_before_any_window_or_screen_call(self):
+        after_types = self.script.index('"@ -ReferencedAssemblies System.Drawing')
+        start = self.script.index("function SetDpiAwareness")
+        self.assertNotIn("[PtWin]::", self.script[after_types:start])
 
 
 class WindowsPathTest(unittest.TestCase):
