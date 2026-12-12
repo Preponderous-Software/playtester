@@ -154,6 +154,8 @@ def start(session: Any, profile: Dict[str, Any], game_dir: str, extra_args: List
         json.dump(resolved, f, indent=2)
     plan = profiles.launch_plan(profile, game_dir, session.dir, shot[0], shot[1], None, extra_args, use_probe)
     exe = plan["command"][0]
+    if not attach and win.get("attach_only"):
+        raise HarnessError("the %s profile only attaches (pt start --attach): %s" % (profile["name"], win["attach_only"]))
     if not attach and not os.path.isfile(exe):
         raise HarnessError("no game executable at %s (pt start --game-dir: the game's install folder)" % exe)
     refusal, warning = windows_driver.check_lease(os.environ.get("PT_DESKTOP_LEASE_NAME"))

@@ -195,6 +195,10 @@
           },
           "description": "Regular expressions; matching log lines become log_error events"
         },
+        "attach_only": {
+          "type": "string",
+          "description": "pt cannot launch this game itself (a launcher with a login, a client joining a server): pt start refuses without --attach and prints this text, which says how to start the game"
+        },
         "close_timeout_sec": {
           "type": "number",
           "minimum": 0,

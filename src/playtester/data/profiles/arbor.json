@@ -1,0 +1,91 @@
+{
+  "$comment": "Arbor (Minecraft 26.3 with the Arbor agent) on the real Windows desktop (Windows driver), for playtesting Arbor mods. Attach only: start the client yourself (the Arbor desktop app, then Play in the Minecraft Launcher, which needs a Microsoft login), join the Arbor server, then pt start --attach. --game-dir is the folder of the Arbor server the client is connected to, as WSL sees it: its logs/latest.log gives mod replies and errors. Takes over the owner's screen: one session at a time.",
+  "name": "arbor",
+  "title": "Arbor (Minecraft)",
+  "description": "Minecraft 26.3 with the Arbor mod loader, on Windows: the player is on an Arbor server and tries out its mods (chat commands such as /balance, menus, the Mods screen); sessions drive the real client on the Windows desktop through the Windows driver",
+  "driver": "windows",
+  "windows": {
+    "process": "javaw",
+    "min_width": 640,
+    "attach_only": "start the Arbor client (the Arbor desktop app, then Play), join the Arbor server, then run pt start --attach --game-dir <the server's folder>",
+    "log": "{game_dir}/logs/latest.log",
+    "log_error_patterns": [
+      "(?i)\\[arbor[^\\]]*\\].*\\b(failed|not loaded|exception)\\b",
+      "(?i)^\\S*\\s*\\[[^\\]]*/ERROR\\]",
+      "(?i)\\bexception in\\b"
+    ],
+    "close_timeout_sec": 20
+  },
+  "launch": {
+    "command": [
+      "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    ],
+    "cwd": "{game_dir}",
+    "start_timeout_sec": 60,
+    "settle_sec": 1
+  },
+  "window": {
+    "title_regex": "^Minecraft",
+    "width": 1280,
+    "height": 720
+  },
+  "crash_patterns": [
+    "(?i)\\bthis crash report has been saved\\b",
+    "(?i)\\bunhandled exception\\b"
+  ],
+  "process_name": "javaw",
+  "agent_notes": "arbor.md",
+  "cheats": "Do not use operator commands (/give, /gamemode, /tp, /op, /stop, /kill, /time, /weather) unless your goal says so. Do not break or build near other players' things, change the client's options, leave the server or quit the game unless your goal says so.",
+  "smoke": {
+    "description": "Run /balance from chat and screenshot the reply (needs the client in a world on an Arbor server running medieval-economy; run it with pt smoke --attach)",
+    "steps": [
+      [
+        "shot",
+        "01-world"
+      ],
+      [
+        "key",
+        "t"
+      ],
+      [
+        "wait",
+        "0.8"
+      ],
+      [
+        "type",
+        "/balance"
+      ],
+      [
+        "wait",
+        "0.3"
+      ],
+      [
+        "key",
+        "Return"
+      ],
+      [
+        "wait",
+        "1.5"
+      ],
+      [
+        "shot",
+        "02-balance-reply"
+      ],
+      [
+        "events",
+        "20"
+      ]
+    ]
+  },
+  "goals": [
+    {
+      "goal": "Try every command of each mod the profile's notes or your goal name (run /help to list them): run each once as it is meant to be used and once with a wrong or missing argument. Screenshot each reply. Report replies that are missing, unclear or wrong, and every log_error event (pt events).",
+      "budget_min": 20
+    },
+    {
+      "goal": "Open the Mods screen (Escape, then Mods) and check that it shows which mods are loaded and which are on this server. Report anything confusing, with screenshots.",
+      "budget_min": 10
+    }
+  ],
+  "evidence_dir": "docs/playtests"
+}

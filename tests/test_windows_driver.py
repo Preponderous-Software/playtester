@@ -666,6 +666,19 @@ class FakeDesktopSessionTest(unittest.TestCase):
         self.assertEqual(self.ops("close"), [])
         self.assertFalse(os.path.exists(os.path.join(self.dir, "desktop.lock")))
 
+    def test_attach_only_profile_refuses_to_launch(self):
+        with open(self.profile) as f:
+            profile = json.load(f)
+        profile["windows"]["attach_only"] = "start the game yourself, then pt start --attach"
+        with open(self.profile, "w") as f:
+            json.dump(profile, f)
+        r = pt(dict(self.env, PT_SESSION="s01"), "start", "--profile", self.profile, "--game-dir", self.game)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("only attaches", r.stderr)
+        self.assertIn("start the game yourself", r.stderr)
+        self.assertEqual(self.ops("launch"), [])
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "desktop.lock")))
+
     def test_attach_and_module_need_the_windows_driver(self):
         r = pt(dict(self.env, PT_SESSION="s01"), "start", "--profile", "demo", "--attach")
         self.assertEqual(r.returncode, 1)

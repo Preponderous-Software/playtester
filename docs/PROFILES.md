@@ -17,6 +17,7 @@ checks one against [`profile.schema.json`](../src/playtester/data/schemas/profil
 | `steading-strata` | steading, a colony simulation on Strata, on the Strata driver | none |
 | `orrery-strata` | orrery, the solar system from JPL data on Strata, on the Strata driver | none |
 | `sisyphus-strata` | Sisyphus, a game about software upkeep on Strata, on the Strata driver | none; asks `questions` |
+| `arbor` | A Minecraft client on an Arbor server, on the real Windows desktop (Windows driver; attach only) | errors from the Arbor server's `logs/latest.log` |
 | `warband` | Mount&Blade: Warband and its modules, on the real Windows desktop (Windows driver) | `PTPROBE` lines and errors from `rgl_log.txt` |
 
 The `-strata` profiles drive the game through Strata's drive channel instead
@@ -98,6 +99,7 @@ placeholders and `{module}` (`pt start --module M`, else `PT_MODULE`, else
 | `probe_format` | `keyvalue` (default: `PREFIX TYPE key=value ...` lines in the log) or `ptline` (the short checked lines of [PROBE_LINES.md](PROBE_LINES.md), from the log and, with `ocr`, from the screen) |
 | `ocr` | `{rect, color, tolerance, scale, interval_sec, psm, whitelist}`: read `ptline` probe lines off the screen (needs `tesseract` on the PATH): `pt start` runs a reader that captures `rect` (`[left, top, right, bottom]` fractions of the game's client area) every `interval_sec` (default 1.5), keeps the pixels within `tolerance` (default 90) of `color` (`#RRGGBB`) and runs OCR; see [PROBE_LINES.md](PROBE_LINES.md) |
 | `log_error_patterns` | Regular expressions: matching log lines become `log_error` events |
+| `attach_only` | Text saying how to start the game, for a game pt cannot launch itself (a launcher with a login, a client that joins a server): `pt start` without `--attach` refuses and prints it |
 | `close_timeout_sec` | `pt stop` asks a game it launched to close, waits this long (default 15), then kills it |
 
 ### `smoke`
