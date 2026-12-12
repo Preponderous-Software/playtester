@@ -221,6 +221,61 @@ class LauncherAndRegistryTest(unittest.TestCase):
         self.assertFalse([c for c in ch.calls if c["op"] == "key"])
         self.assertIn("clicked the launcher", notes[0])
 
+    def test_a_launcher_in_another_process_is_pressed_while_the_game_is_away(self):
+        # the launched copy exits, Steam (pid 50) shows its launch-option dialog, and the game
+        # comes back as pid 7 only after the dialog's Play is clicked
+        class Ch(FakeChannel):
+            def request(self, op, timeout=None, **fields):
+                self.calls.append(dict(fields, op=op))
+                clicked = any(c["op"] == "button" for c in self.calls)
+                if op == "alive":
+                    return {"ok": True, "alive": fields["pid"] == 7}
+                if op == "processes" and fields["name"] == "steam":
+                    return {"ok": True, "processes": [{"pid": 50}]}
+                if op == "processes":
+                    return {"ok": True, "processes": [{"pid": 7, "startTicks": "9"}] if clicked else []}
+                if op == "adopt":
+                    return {"ok": True, "pid": fields["pid"], "startTicks": "9"}
+                if op == "windows" and fields["pid"] == 50:
+                    return {"ok": True, "windows": [
+                        {"hwnd": 60, "title": "Steam", "client": [0, 0, 1600, 900]},
+                        {"hwnd": 61, "title": "Game - Steam", "client": [1000, 600, 600, 400]}]}
+                if op == "windows":
+                    return {"ok": True, "windows": [{"hwnd": 70, "title": "Game", "client": [0, 0, 1920, 1080]}]}
+                if op == "focus":
+                    return {"ok": True, "foreground": False, "window": {"client": [1000, 600, 600, 400]}}
+                return {"ok": True}
+        ch = Ch()
+        follow = {"name": "Game", "pid": 1, "startTicks": None}
+        win = {"min_width": 640, "launcher": {"process": "steam", "title_regex": "^Game - Steam$",
+                                              "click": [0.5, 0.9], "attempts": 2}}
+        notes = []
+        got = windows_session.await_window(ch, 1, None, win, "^Game$", 20, True, notes.append, follow)
+        self.assertEqual(got["hwnd"], 70)
+        self.assertEqual(follow["pid"], 7)
+        self.assertEqual([c["hwnd"] for c in ch.calls if c["op"] == "focus"], [61])  # never Steam's main window
+        self.assertIn({"op": "move", "x": 1300, "y": 960}, ch.calls)
+        self.assertTrue(any("following pid 7" in n for n in notes))
+
+    def test_a_launcher_process_needs_a_title(self):
+        with self.assertRaises(Exception) as caught:
+            windows_session.await_window(FakeChannel(), 1, None, {"launcher": {"process": "steam"}},
+                                         "^Game$", 5, True)
+        self.assertIn("title_regex", str(caught.exception))
+
+    def test_without_a_launcher_process_a_vanished_game_still_fails(self):
+        class Ch(FakeChannel):
+            def request(self, op, timeout=None, **fields):
+                if op == "processes":
+                    return {"ok": True, "processes": []}
+                return super().request(op, timeout, **fields)
+        ch = Ch()
+        ch.alive = False
+        with self.assertRaises(Exception) as caught:
+            windows_session.await_window(ch, 1, None, {"launcher": {"title_regex": "x"}}, "^Game$", 5, True,
+                                         None, {"name": "Game", "pid": 1, "startTicks": None})
+        self.assertIn("exited before its window appeared", str(caught.exception))
+
     def test_restore_puts_back_or_deletes_and_keeps_what_failed(self):
         class Ch(FakeChannel):
             def request(self, op, timeout=None, **fields):
