@@ -199,6 +199,10 @@
           "type": "string",
           "description": "pt cannot launch this game itself (a launcher with a login, a client joining a server): pt start refuses without --attach and prints this text, which says how to start the game"
         },
+        "relaunches": {
+          "type": "boolean",
+          "description": "The game exits and starts again through a launcher: pt start follows the new process (one that was not running before the launch), so pt stop closes it"
+        },
         "close_timeout_sec": {
           "type": "number",
           "minimum": 0,

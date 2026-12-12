@@ -657,6 +657,33 @@ class FakeDesktopSessionTest(unittest.TestCase):
         self.assertEqual(self.ops("regset")[-1]["value"], "Other")
         self.assertFalse(os.path.exists(os.path.join(self.dir, "desktop.lock")))
 
+    def _relaunch_profile(self, on):
+        with open(self.profile) as f:
+            profile = json.load(f)
+        if on:
+            profile["windows"]["relaunches"] = True
+        with open(self.profile, "w") as f:
+            json.dump(profile, f)
+
+    def test_a_game_that_relaunches_itself_is_followed_and_stopped(self):
+        self._relaunch_profile(True)
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RELAUNCH="1")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        info = json.loads(r.stdout)
+        self.assertEqual((info["attached"], info["gamePid"]), (False, 9999))
+        self.assertEqual(self.ops("adopt"), [{"op": "adopt", "pid": 9999}])
+        self.assertEqual(pt(env, "stop").returncode, 0)
+        self.assertEqual([c["pid"] for c in self.ops("close")], [9999])
+
+    def test_without_relaunches_an_exited_game_is_an_error(self):
+        self._relaunch_profile(False)
+        env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RELAUNCH="1")
+        r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("exited before its window appeared", r.stderr)
+        self.assertEqual(self.ops("adopt"), [])
+
     def test_launching_refuses_when_the_game_already_runs(self):
         env = dict(self.env, PT_SESSION="s01", FAKE_WIN_RUNNING="999")
         r = pt(env, "start", "--profile", self.profile, "--game-dir", self.game)

@@ -111,6 +111,16 @@ def main():
         elif op == "launch":
             game = {"pid": 4242, "alive": True, "ticks": "222", "launched": True}
             reply.update({"pid": 4242, "startTicks": "222"})
+            if os.environ.get("FAKE_WIN_RELAUNCH"):
+                # the launched process hands over to a launcher and a new one starts (the first is gone)
+                game = {"pid": 9999, "alive": True, "ticks": "333"}
+                reply.update({"pid": 4242, "startTicks": "222"})
+        elif op == "adopt":
+            if not (game and game["alive"] and game["pid"] == req["pid"]):
+                reply = {"ok": False, "op": op, "error": "refused: only a process of the profile's game may be adopted"}
+            else:
+                game["launched"] = True
+                reply.update({"pid": game["pid"], "startTicks": game["ticks"]})
         elif op in ("close", "kill"):
             if game:
                 game["alive"] = False

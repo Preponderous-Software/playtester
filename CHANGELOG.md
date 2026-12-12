@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Bundled `arbor` profile: a Minecraft client joined to an Arbor server, on the real Windows desktop (attach only; `--game-dir` is the server's folder, whose `logs/latest.log` gives errors). Its smoke opens chat and runs an Arbor mod command (`/balance`)
+- Windows driver: `windows.relaunches` follows a game that relaunches itself through a launcher (the helper's new `adopt` op lets `pt stop` close the new process)
 - Windows driver: `windows.attach_only` marks a game pt cannot launch itself; `pt start` without `--attach` refuses and prints the profile's text on how to start it
 - Windows driver: `pt start` checks an optional desktop lease file (`PT_DESKTOP_LEASE_FILE`, default `~/.local/state/desktop-lease.json`; live entries of its `holders` list). With `PT_DESKTOP_LEASE_NAME`, a lease held by another name refuses the start; without it, a live lease is a warning only. No lease file, no change
 - A game can keep its profile in its own repository: with no `--profile`, `pt start`, `pt smoke` and `pt measure` use `tests/playtest/profile.json` (or the only `*.json` there, then `.playtest/`) under the game directory. `docs/PROFILES.md` documents the layout and a GitHub Actions job that runs `pt smoke` as a deterministic CI check
