@@ -80,6 +80,14 @@ def adopt_relaunch(ch: Channel, name: str, log: Any = None) -> Optional[Dict[str
     return {"pid": adopted["pid"], "startTicks": adopted.get("startTicks")}
 
 
+def launcher_windows(ch: Channel, name: str) -> List[Dict[str, Any]]:
+    """The top-level windows of every running process named ``name`` (``windows.launcher.process``)."""
+    found = []  # type: List[Dict[str, Any]]
+    for proc in ch.request("processes", name=name).get("processes") or []:
+        found.extend(ch.request("windows", pid=proc["pid"]).get("windows") or [])
+    return found
+
+
 def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[str, Any], title_regex: str,
                  timeout: float, launched: bool, log: Any = None,
                  follow: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -99,6 +107,12 @@ def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[st
     ``windows.relaunches``) is for a game that exits and starts again through a
     launcher: when the launched process is gone, a running process of
     ``name`` is adopted (``follow`` is updated with its pid) and the wait goes on.
+
+    ``launcher.process`` names another process that owns the launcher dialog (Steam's
+    launch-option chooser belongs to ``steam``, not the game): its windows matching
+    ``launcher.title_regex`` (required then) are pressed instead of the game's small ones,
+    of any size. With ``follow``, the wait also goes on while no copy of the game runs,
+    since the game starts again only after the dialog is pressed.
     """
     HarnessError = _errors()
     min_width = int(win.get("min_width", 0))
@@ -106,20 +120,31 @@ def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[st
     presses = 0
     last_press = 0.0
     deadline = time.time() + timeout
+    other = launcher.get("process")
+    if other and not launcher.get("title_regex"):
+        raise HarnessError("windows.launcher.process needs launcher.title_regex, so pt never presses keys in "
+                           "another window of %s" % other)
     while time.time() < deadline:
-        if not ch.request("alive", pid=pid, startTicks=start_ticks).get("alive"):
+        if pid is None or not ch.request("alive", pid=pid, startTicks=start_ticks).get("alive"):
             successor = adopt_relaunch(ch, follow["name"], log) if follow else None
-            if not successor:
+            if successor:
+                pid, start_ticks = successor["pid"], successor.get("startTicks")
+                follow.update(pid=pid, startTicks=start_ticks)
+            elif follow and other:
+                pid = None  # the launcher (another process) has a dialog up; the game starts after it
+            else:
                 raise HarnessError("the game exited before its window appeared")
-            pid, start_ticks = successor["pid"], successor.get("startTicks")
-            follow.update(pid=pid, startTicks=start_ticks)
-        windows = ch.request("windows", pid=pid).get("windows") or []
+        windows = (ch.request("windows", pid=pid).get("windows") or []) if pid is not None else []
         game = windows_driver.pick_window(windows, title_regex, min_width)
         if game:
             return game
         if launched and launcher and presses < int(launcher.get("attempts", 3)) and time.time() - last_press > 4:
-            small = [w for w in windows if int(w["client"][2]) < min_width and int(w["client"][2]) > 0
-                     and re.search(launcher.get("title_regex", ""), w.get("title") or "")]
+            if other:
+                small = [w for w in launcher_windows(ch, other)
+                         if int(w["client"][2]) > 0 and re.search(launcher["title_regex"], w.get("title") or "")]
+            else:
+                small = [w for w in windows if int(w["client"][2]) < min_width and int(w["client"][2]) > 0
+                         and re.search(launcher.get("title_regex", ""), w.get("title") or "")]
             if small:
                 focus = ch.request("focus", hwnd=small[0]["hwnd"])
                 click = launcher.get("click")

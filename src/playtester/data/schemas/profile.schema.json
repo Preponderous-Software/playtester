@@ -66,7 +66,11 @@
           "properties": {
             "title_regex": {
               "type": "string",
-              "description": "The launcher dialog's title (default any)"
+              "description": "The launcher dialog's title (default any; required with process)"
+            },
+            "process": {
+              "type": "string",
+              "description": "Another process (no .exe) that owns the launcher dialog, e.g. steam for Steam's launch-option chooser: its windows matching title_regex are pressed, of any size. With relaunches, pt start keeps waiting while the game is not running, until the dialog starts it"
             },
             "keys": {
               "type": "array",
