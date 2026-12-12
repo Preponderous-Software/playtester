@@ -66,8 +66,23 @@ def _write_info(session: Any, info: Dict[str, Any]) -> None:
         json.dump(info, f, indent=2)
 
 
+def adopt_relaunch(ch: Channel, name: str, log: Any = None) -> Optional[Dict[str, Any]]:
+    """The process of ``name`` that took the place of the one pt launched, or None.
+
+    Only called for a session that launched the game itself, which requires that no copy ran before
+    the launch, so any running copy is the relaunched one. The helper then lets ``stop`` close it."""
+    running = ch.request("processes", name=name).get("processes") or []
+    if not running:
+        return None
+    adopted = ch.request("adopt", pid=running[0]["pid"])
+    if log:
+        log("the game relaunched itself: following pid %s" % adopted["pid"])
+    return {"pid": adopted["pid"], "startTicks": adopted.get("startTicks")}
+
+
 def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[str, Any], title_regex: str,
-                 timeout: float, launched: bool, log: Any = None) -> Dict[str, Any]:
+                 timeout: float, launched: bool, log: Any = None,
+                 follow: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Waits for the game's window, pressing through the launcher dialog of a game pt launched.
 
     The game's window is the largest visible window of the process whose
@@ -79,6 +94,11 @@ def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[st
     already taps Alt and attaches to the window's thread), ``launcher.click``
     (fractions of its client area) is clicked instead: a real click activates
     the dialog and presses its start button.
+
+    ``follow`` (``{"name": process, "pid": ..., "startTicks": ...}``, from
+    ``windows.relaunches``) is for a game that exits and starts again through a
+    launcher: when the launched process is gone, a running process of
+    ``name`` is adopted (``follow`` is updated with its pid) and the wait goes on.
     """
     HarnessError = _errors()
     min_width = int(win.get("min_width", 0))
@@ -88,7 +108,11 @@ def await_window(ch: Channel, pid: int, start_ticks: Optional[str], win: Dict[st
     deadline = time.time() + timeout
     while time.time() < deadline:
         if not ch.request("alive", pid=pid, startTicks=start_ticks).get("alive"):
-            raise HarnessError("the game exited before its window appeared")
+            successor = adopt_relaunch(ch, follow["name"], log) if follow else None
+            if not successor:
+                raise HarnessError("the game exited before its window appeared")
+            pid, start_ticks = successor["pid"], successor.get("startTicks")
+            follow.update(pid=pid, startTicks=start_ticks)
         windows = ch.request("windows", pid=pid).get("windows") or []
         game = windows_driver.pick_window(windows, title_regex, min_width)
         if game:
@@ -228,8 +252,12 @@ def start(session: Any, profile: Dict[str, Any], game_dir: str, extra_args: List
                 proc = {"pid": launched["pid"], "startTicks": launched.get("startTicks")}
             info.update({"gamePid": proc["pid"], "gameStartTicks": proc.get("startTicks")})
             _write_info(session, info)
+            follow = None if attach or not win.get("relaunches") else dict(proc, name=win["process"])
             window = await_window(ch, proc["pid"], proc.get("startTicks"), win, profile["window"].get("title_regex", ""),
-                                  timeout, not attach, events.append)
+                                  timeout, not attach, events.append, follow)
+            if follow and follow["pid"] != proc["pid"]:
+                info.update({"gamePid": follow["pid"], "gameStartTicks": follow.get("startTicks")})
+                _write_info(session, info)
             focus = ch.request("focus", hwnd=window["hwnd"])
             if not attach:
                 time.sleep(float(profile["launch"].get("settle_sec", 0)))

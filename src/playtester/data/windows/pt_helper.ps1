@@ -296,6 +296,18 @@ function Handle($r) {
             [void]$PtPolicy.pids.Add([int]$p.Id)
             return @{ ok = $true; pid = $p.Id; startTicks = (StartTicks $p) }
         }
+        'adopt' {
+            # a game that relaunched itself (through a launcher): the process pt launched is gone and a process of
+            # the same executable took its place; only after a launch, only the profile's executable by name
+            if (-not ($PtPolicy.set -and $PtPolicy.pids.Count -gt 0)) { return Refused 'nothing was launched, so there is nothing to adopt' }
+            $p = Get-Process -Id ([int]$r.pid) -ErrorAction SilentlyContinue
+            $base = [IO.Path]::GetFileNameWithoutExtension($PtPolicy.exe)
+            if (-not $p -or -not [string]::Equals($p.ProcessName, $base, [StringComparison]::OrdinalIgnoreCase)) {
+                return Refused 'only a process of the profile''s game may be adopted'
+            }
+            if (-not ($PtPolicy.pids -contains [int]$p.Id)) { [void]$PtPolicy.pids.Add([int]$p.Id) }
+            return @{ ok = $true; pid = $p.Id; startTicks = (StartTicks $p) }
+        }
         'close' {
             # graceful: WM_CLOSE to the main window, as the title bar's close button would
             if (-not ($PtPolicy.pids -contains [int]$r.pid)) { return Refused 'only a game pt launched may be closed' }
