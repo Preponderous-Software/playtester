@@ -227,7 +227,9 @@ def start(session: Any, profile: Dict[str, Any], game_dir: str, extra_args: List
                 if not running:
                     raise HarnessError("no running %s to attach to (start the game, or pt start without --attach "
                                        "to launch it)" % win["process"])
-                proc = running[0]
+                # a multi-process app (a browser) has many processes of the same name and only some own a
+                # window: prefer one with a main window, as Windows reports it
+                proc = next((p for p in running if p.get("hwnd")), running[0])
                 if log_path and os.path.exists(log_path):
                     # only what the game logs from now on
                     with open(session.path("out", windows_log.OFFSET_FILE), "w") as f:
