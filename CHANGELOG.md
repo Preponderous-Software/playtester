@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Windows driver: on a monitor whose scaling differs from the primary's, a window was captured offset, with its right and bottom cut off. The helper now asks for per-monitor DPI awareness (v2 on Windows 10 1703 and later, then v1 on Windows 8.1 and later, then the old system awareness), so window rectangles, screenshots and the pointer use physical pixels on every monitor. The helper reads back the mode it obtained and the relay records it in `desktop.jsonl`, with a warning when it is not per-monitor
+
 ### Added
 - Bundled `arbor` profile: a Minecraft client joined to an Arbor server, on the real Windows desktop (attach only; `--game-dir` is the server's folder, whose `logs/latest.log` gives errors). Its smoke opens chat and runs an Arbor mod command (`/balance`)
 - Windows driver: `windows.relaunches` follows a game that relaunches itself through a launcher (the helper's new `adopt` op lets `pt stop` close the new process)
