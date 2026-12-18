@@ -19,7 +19,7 @@ headless machine with no third-party packages, and
 and there is a display.
 """
 
-__version__ = "0.4.0"
+__version__ = "0.4.1.dev0"
 
 __all__ = [
     "GameAutomator",
